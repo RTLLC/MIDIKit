@@ -89,7 +89,7 @@ extension MIDIFileEvent.SequencerSpecific: MIDIFileEventPayload {
             
             let readData = try dataReader.read(bytes: length.value)
             
-            data = readData.data.bytes
+            data = [UInt8](readData.data)
         }
     }
     

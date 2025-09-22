@@ -79,7 +79,7 @@ extension MIDIFile {
                         case MIDIFile.Chunk.Track.staticIdentifier:
                             tracksEncountered += 1
                             
-                            let newTrack = try Chunk.Track(midi1SMFRawBytes: chunkData.bytes)
+                            let newTrack = try Chunk.Track(midi1SMFRawBytes: [UInt8](chunkData))
                             newChunk = .track(newTrack)
                             
                         default:
@@ -87,7 +87,7 @@ extension MIDIFile {
                             // unrecognized chunks should be skipped and not throw an error
                             
                             let newUnrecognizedChunk = try Chunk.UnrecognizedChunk(
-                                midi1SMFRawBytesStream: chunkData.bytes
+                                midi1SMFRawBytesStream: [UInt8](chunkData)
                             )
                             newChunk = .other(newUnrecognizedChunk)
                         }

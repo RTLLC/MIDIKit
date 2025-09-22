@@ -115,7 +115,7 @@ extension MIDIFile.Chunk.Header {
         try midi1SMFRawBytes.withDataReader { dataReader in
             // Header descriptor
         
-            guard try dataReader.read(bytes: 4).bytes == Self.staticIdentifier.toASCIIBytes()
+            guard [UInt8](try dataReader.read(bytes: 4)) == Self.staticIdentifier.toASCIIBytes()
             else {
                 throw MIDIFile.DecodeError.malformed(
                     "Header is not correct. File may not be a MIDI file."
@@ -166,7 +166,7 @@ extension MIDIFile.Chunk.Header {
                 )
             }
         
-            guard let timeBase = MIDIFile.TimeBase(rawBytes: timeDivision.bytes) else {
+            guard let timeBase = MIDIFile.TimeBase(rawBytes: [UInt8](timeDivision)) else {
                 throw MIDIFile.DecodeError.malformed(
                     "Could not decode timebase."
                 )

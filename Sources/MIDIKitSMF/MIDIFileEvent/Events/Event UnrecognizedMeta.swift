@@ -141,7 +141,7 @@ extension MIDIFileEvent.UnrecognizedMeta: MIDIFileEventPayload {
             let readData = try dataReader.read(bytes: length.value)
             
             metaType = readMetaType
-            data = readData.data.bytes
+            data = [UInt8](readData.data)
         }
     }
     
