@@ -9,9 +9,9 @@ import MIDIKitCore
 
 // MARK: - Track
 
-extension MIDIFile.Chunk {
+public extension MIDIFile.Chunk {
     /// Track: `MTrk` chunk type.
-    public struct Track: Equatable, Hashable {
+    struct Track: Equatable, Hashable {
         public static let staticIdentifier: String = "MTrk"
         
         static let chunkEnd: [UInt8] = [0xFF, 0x2F, 0x00]
@@ -19,8 +19,12 @@ extension MIDIFile.Chunk {
         /// Storage for events in the track.
         public var events: [MIDIFileEvent] = []
         
+        /// ChunkEnd delta time
+        public var endTrackDeltaTime: MIDIFileEvent
+            .DeltaTime?
+        
         /// Instance a new empty MIDI file track.
-        public init() { }
+        public init() {}
         
         public init(events: [MIDIFileEvent]) {
             self.events = events
@@ -42,7 +46,9 @@ extension MIDIFile.Chunk.Track: CustomStringConvertible, CustomDebugStringConver
             outputString += "    \(deltaString) \($0.smfUnwrappedEvent.event.smfDescription)"
                 .newLined
         }
-        
+        if let endTrackDeltaTime {
+            outputString += "  endTrackDeltaTime: \(endTrackDeltaTime)".newLined
+        }
         outputString += ")"
         
         return outputString
@@ -68,7 +74,7 @@ extension MIDIFile.Chunk.Track: CustomStringConvertible, CustomDebugStringConver
     }
 }
 
-extension MIDIFile.Chunk.Track: Sendable { }
+extension MIDIFile.Chunk.Track: Sendable {}
 
 extension MIDIFile.Chunk.Track: MIDIFileChunk {
     public var identifier: String { Self.staticIdentifier }
@@ -76,9 +82,9 @@ extension MIDIFile.Chunk.Track: MIDIFileChunk {
 
 // MARK: - Static Constructors
 
-extension MIDIFile.Chunk {
+public extension MIDIFile.Chunk {
     /// Track: `MTrk` chunk type.
-    public static func track(_ events: [MIDIFileEvent]) -> Self {
+    static func track(_ events: [MIDIFileEvent]) -> Self {
         .track(.init(events: events))
     }
 }
@@ -188,6 +194,7 @@ extension MIDIFile.Chunk.Track {
                    readBuffer.elementsEqual(Self.chunkEnd)
                 {
                     endOfChunk = true
+                    endTrackDeltaTime = .ticks(UInt32(eventDeltaTime.value))
                     break
                 }
             
@@ -216,14 +223,24 @@ extension MIDIFile.Chunk.Track {
             
                 var foundEvent: (newEvent: MIDIFileEventPayload, bufferLength: Int)?
             
+                var errorString: String = "\n"
+                
                 autoreleasepool {
-                    for eventDef in MIDIFile.Chunk.Track.eventDecodeOrder.concreteTypes {
-                        if let success = try? eventDef
-                            .initFrom(midi1SMFRawBytesStream: readBuffer)
-                        {
+                    for (index, eventDef) in MIDIFile.Chunk.Track.eventDecodeOrder.concreteTypes.enumerated() {
+                        do {
+                            let success = try eventDef
+                                .initFrom(midi1SMFRawBytesStream: readBuffer)
                             foundEvent = success
-                            break // break for-loop lazily
+                            break
+                        } catch {
+                            errorString += "midi analysis index: \(index) \(eventDef) error: \(error) \n"
                         }
+//                        if let success = try? eventDef
+//                            .initFrom(midi1SMFRawBytesStream: readBuffer)
+//                        {
+//                            foundEvent = success
+//                            break // break for-loop lazily
+//                        }
                     }
                 }
                 
@@ -261,7 +278,7 @@ extension MIDIFile.Chunk.Track {
                     let byteOffsetString = dataReader.readOffset
                         .hexString(padTo: 1, prefix: true)
                 
-                    let sampleBytes = (1 ... 8)
+                    let sampleBytes = (1 ... 16)
                         .reduce([UInt8]()) {
                             // read as many bytes as possible, up to range.count
                             if let getBytes = try? dataReader.nonAdvancingRead(bytes: $1) {
@@ -270,7 +287,27 @@ extension MIDIFile.Chunk.Track {
                             return $0
                         }
                         .hexString(padEachTo: 2, prefixes: true)
-                
+                    
+                    var outputString = ""
+                    let eventString = newEvents.forEach {
+                        let deltaString = $0.smfUnwrappedEvent.delta.debugDescription
+                            .padding(toLength: 15 + 11, withPad: " ", startingAt: 0)
+                        
+                        outputString += "    \(deltaString) \($0.smfUnwrappedEvent.event.smfDebugDescription)"
+                            .newLined
+                    }
+                    
+#if DEBUG
+                    print(
+                        """
+                        *****
+                        file: \(#file)
+                        func: \(#function)
+                        midi analysis error: aready read newEvents: \n\(outputString)
+                        list: \(errorString)
+                        """
+                    )
+#endif
                     throw MIDIFile.DecodeError.malformed(
                         "Unexpected data encountered before end of track at track data byte offset \(byteOffsetString) (\(sampleBytes) ...)."
                     )
